@@ -176,12 +176,12 @@ const firebaseConfig = {
 const base='https://www.gstatic.com/firebasejs/13.4.0/firebase-';
 let code=location.hash.slice(1);
 try{code=code||localStorage.getItem('familycode')||''}catch(e){}
-const valid=c=>/^[A-Za-z0-9]{24,}$/.test(c);
+const valid=c=>/^[A-Za-z0-9-]{6,}$/.test(c);
 const askCode=text=>{$('login').hidden=false;$('board').hidden=true;say(text)};
 $('make').onclick=()=>{$('code').value=Array.from(crypto.getRandomValues(new Uint8Array(32)),n=>'abcdefghjkmnpqrstuvwxyz23456789'[n%31]).join('')};
 $('join').onclick=()=>{
   const c=$('code').value.trim();
-  if(!valid(c))return say('The code needs 24 or more letters and numbers.');
+  if(!valid(c))return say('You typed '+c.length+' characters. Use at least 6 letters, numbers or hyphens, with no spaces.');
   try{localStorage.setItem('familycode',c)}catch(e){}
   history.replaceState(null,'','#'+c);location.reload();
 };
