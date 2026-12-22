@@ -52,12 +52,17 @@ li input{width:32px;height:32px;min-height:0;flex:none}
 .x{min-width:48px}
 .armed{background:var(--late);border-color:var(--late);color:var(--card)}
 .grid button{height:56px}
+[hidden]{display:none!important}
+#login{max-width:380px}
+#login input,#login button{display:block;width:100%;margin-top:8px}
+#join{background:var(--accent);color:var(--on)}
 </style>
 </head>
 <body>
 <h1 id="today"></h1>
 <p id="status" role="status">Connecting…</p>
-<main>
+<section id="login" hidden><h2>Family code</h2><input id="code" placeholder="Paste your family code" aria-label="Family code" autocapitalize="off" autocorrect="off"><button id="join">Open board</button><button id="make">Make a new code</button></section>
+<main id="board" hidden>
 <section>
  <div class="nav"><button id="prev" aria-label="Previous month">‹</button><h2 id="month"></h2><button id="next" aria-label="Next month">›</button></div>
  <div class="grid" id="grid"></div>
@@ -145,23 +150,7 @@ twoTap($('clear'),'Tap again to clear',()=>Object.entries(data.groceries).filter
 $('prev').onclick=()=>{view.setMonth(view.getMonth()-1);render()};
 $('next').onclick=()=>{view.setMonth(view.getMonth()+1);render()};
 render();
-(async()=>{
-  try{db=window.claude?await claude.use('db'):null}catch(e){}
-  if(db){
-    const waiting=new Set(Object.keys(data));
-    const timer=setTimeout(()=>say('Can’t reach the shared lists yet. What you see may be out of date.'),10000);
-    Object.keys(data).forEach(col=>db.collection(col).onSnapshot(s=>{
-      data[col]=Object.fromEntries(s.docs.map(d=>[d.id,{...d.data()}]));
-      waiting.delete(col);
-      if(!waiting.size){clearTimeout(timer);say('Shared board. Changes appear for everyone with access.')}
-      render();
-    },()=>{clearTimeout(timer);say('Couldn’t load the shared lists. Reload to try again.')}));
-  }else{
-    try{Object.assign(data,JSON.parse(localStorage.getItem('familyboard'))||{})}catch(e){}
-    say('Saved on this device only.');render();
-  }
-  document.querySelectorAll('.go').forEach(b=>b.disabled=false);
-})();
+
 function twoTap(b,label,act){
   const old=b.textContent;let t;
   const reset=()=>{clearTimeout(t);b.classList.remove('armed');b.textContent=old};
@@ -173,6 +162,53 @@ function twoTap(b,label,act){
 let day=key(new Date());
 function roll(){const d=new Date(),now=key(d);if(now===day)return;day=selected=now;view=new Date(d.getFullYear(),d.getMonth(),1);render()}
 setInterval(roll,60000);document.addEventListener('visibilitychange',roll);
+</script>
+<script type="module">
+const firebaseConfig = {
+  apiKey: "AIzaSyCm6ePmA9Wyl-hK-3xbiRxamkmyXA5zjYw",
+  authDomain: "wall-display-77755.firebaseapp.com",
+  projectId: "wall-display-77755",
+  storageBucket: "wall-display-77755.firebasestorage.app",
+  messagingSenderId: "376408064845",
+  appId: "1:376408064845:web:2f2f3653e21331e0c6ad04"
+};
+
+const base='https://www.gstatic.com/firebasejs/13.4.0/firebase-';
+let code=location.hash.slice(1);
+try{code=code||localStorage.getItem('familycode')||''}catch(e){}
+const valid=c=>/^[A-Za-z0-9]{24,}$/.test(c);
+const askCode=text=>{$('login').hidden=false;$('board').hidden=true;say(text)};
+$('make').onclick=()=>{$('code').value=Array.from(crypto.getRandomValues(new Uint8Array(32)),n=>'abcdefghjkmnpqrstuvwxyz23456789'[n%31]).join('')};
+$('join').onclick=()=>{
+  const c=$('code').value.trim();
+  if(!valid(c))return say('The code needs 24 or more letters and numbers.');
+  try{localStorage.setItem('familycode',c)}catch(e){}
+  history.replaceState(null,'','#'+c);location.reload();
+};
+if(!valid(code))askCode('Enter your family code.');
+else if(firebaseConfig.apiKey==='PASTE')say('Setup needed: add your Firebase settings to index.html.');
+else{
+  try{localStorage.setItem('familycode',code)}catch(e){}
+  history.replaceState(null,'','#'+code);
+  const {initializeApp}=await import(base+'app.js');
+  const {initializeFirestore,persistentLocalCache,persistentMultipleTabManager,collection,doc,setDoc,deleteDoc,onSnapshot}=await import(base+'firestore.js');
+  const fs=initializeFirestore(initializeApp(firebaseConfig),{localCache:persistentLocalCache({tabManager:persistentMultipleTabManager()})});
+  const list=c=>collection(fs,'families',code,c);
+  db={collection:c=>({doc:id=>({set:v=>setDoc(doc(list(c),id),v),delete:()=>deleteDoc(doc(list(c),id))})})};
+  $('board').hidden=false;
+  document.querySelectorAll('.go').forEach(el=>el.disabled=false);
+  say('Loading…');
+  Object.keys(data).forEach(col=>onSnapshot(list(col),{includeMetadataChanges:true},snap=>{
+    data[col]=Object.fromEntries(snap.docs.map(d=>[d.id,d.data()]));
+    say(snap.metadata.fromCache?'Offline or still connecting.':'Synced across family devices.');
+    render();
+  },()=>askCode('Can’t open the board. Check that the code matches your Firestore rule.')));
+  let old;
+  try{if(!localStorage.getItem('familyboard-copied'))old=JSON.parse(localStorage.getItem('familyboard'))}catch(e){}
+  if(old)Promise.all(Object.entries(old).flatMap(([c,items])=>Object.entries(items).map(([id,v])=>db.collection(c).doc(id).set(v))))
+    .then(()=>localStorage.setItem('familyboard-copied','1'))
+    .catch(()=>say('The old lists weren’t copied. They’re still on this device.'));
+}
 </script>
 </body>
 </html>
