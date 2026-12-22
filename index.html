@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Family board</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Family board">
+<meta name="claude:search" content="A family dashboard with a month calendar, a task list and a grocery list. Add events and chores for each person, tick off shopping, and see what is due today. A shared household organizer.">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,750&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#e8eef0;--card:#fff;--ink:#17323f;--mute:#5a6f79;--line:#cfdbe0;--accent:#0f6e63;--on:#fff;--late:#b3261e;box-sizing:border-box;padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#10202a;--card:#172c38;--ink:#e6f0f3;--mute:#9db3bd;--line:#2c4655;--accent:#63d3c2;--on:#08221e;--late:#ff9a91}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#10202a;--card:#172c38;--ink:#e6f0f3;--mute:#9db3bd;--line:#2c4655;--accent:#63d3c2;--on:#08221e;--late:#ff9a91}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,sans-serif;padding:16px}
+h1,h2{font-family:"Bricolage Grotesque",system-ui,sans-serif;margin:0}
+h1{font-size:clamp(1.8rem,5vw,2.8rem);font-weight:750;line-height:1.1}
+h2{font-size:1.3rem;margin-bottom:10px}
+p{margin:4px 0 14px;color:var(--mute)}
+main{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));align-items:start}
+section{background:var(--card);border-radius:14px;padding:16px;min-width:0}
+input,button{font:inherit;color:inherit;border:1px solid var(--line);border-radius:8px;background:transparent;padding:8px 10px;min-width:0}
+button{cursor:pointer}
+button:disabled{opacity:.5}
+:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.add{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+.add input{flex:1 1 90px}
+.add .wide{flex-basis:100%}
+.go{background:var(--accent);border-color:var(--accent);color:var(--on)}
+.nav{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+.grid{display:grid;grid-template-columns:repeat(7,1fr);gap:3px;text-align:center}
+.grid small{color:var(--mute)}
+.grid button{padding:4px 0;border-color:transparent;height:46px}
+.grid .today{border-color:var(--accent)}
+.grid .sel{background:var(--accent);color:var(--on)}
+.dots{display:flex;justify-content:center;gap:2px;height:6px}
+.dots i{width:6px;height:6px;border-radius:50%}
+ul{list-style:none;margin:0;padding:0}
+li{display:flex;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
+li span{flex:1;overflow-wrap:anywhere}
+li small{display:block;color:var(--mute)}
+li input{width:20px;height:20px;accent-color:var(--accent)}
+.done span{text-decoration:line-through;opacity:.55}
+.late small{color:var(--late)}
+.who{border-left:5px solid;padding-left:8px}
+.x{border:0;color:var(--mute)}
+body{font-size:18px;-webkit-user-select:none;user-select:none;touch-action:manipulation}
+input{-webkit-user-select:text;user-select:text}
+input,button{min-height:48px}
+li input{width:32px;height:32px;min-height:0;flex:none}
+.x{min-width:48px}
+.armed{background:var(--late);border-color:var(--late);color:var(--card)}
+.grid button{height:56px}
+</style>
+</head>
+<body>
+<h1 id="today"></h1>
+<p id="status" role="status">Connecting…</p>
+<main>
+<section>
+ <div class="nav"><button id="prev" aria-label="Previous month">‹</button><h2 id="month"></h2><button id="next" aria-label="Next month">›</button></div>
+ <div class="grid" id="grid"></div>
+ <h2 id="dayTitle" style="margin-top:14px"></h2>
+ <ul id="events"></ul>
+ <div class="add" data-col="events"><input class="wide" name="title" placeholder="Event" aria-label="Event"><input name="time" type="time" aria-label="Time"><input name="who" placeholder="Who" aria-label="Who" list="people"><button class="go" disabled>Add event</button></div>
+</section>
+<section>
+ <h2>Tasks</h2>
+ <ul id="tasks"></ul>
+ <div class="add" data-col="tasks"><input class="wide" name="title" placeholder="Task" aria-label="Task"><input name="who" placeholder="Who" aria-label="Who" list="people"><input name="date" type="date" aria-label="Due date"><button class="go" disabled>Add task</button></div>
+</section>
+<section>
+ <h2>Groceries</h2>
+ <ul id="groceries"></ul>
+ <div class="add" data-col="groceries"><input name="title" placeholder="Item" aria-label="Item"><input name="qty" placeholder="Amount" aria-label="Amount"><button class="go" disabled>Add item</button><button id="clear">Clear bought</button></div>
+</section>
+</main>
+<datalist id="people"></datalist>
+<script>
+const $=id=>document.getElementById(id);
+const data={events:{},tasks:{},groceries:{}};
+const key=d=>[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');
+const nice=k=>new Date(k+'T12:00').toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric'});
+let selected=key(new Date()),view=new Date(new Date().getFullYear(),new Date().getMonth(),1),db=null;
+const colour=n=>n?`hsl(${[...n.trim().toLowerCase()].reduce((h,c)=>(h*31+c.charCodeAt(0))%360,7)} 60% 50%)`:'var(--line)';
+function el(tag,props={},...kids){const e=Object.assign(document.createElement(tag),props);e.append(...kids);return e}
+const say=t=>$('status').textContent=t;
+async function write(col,id,value){
+  const old=data[col][id];
+  if(value)data[col][id]=value;else delete data[col][id];
+  render();
+  try{
+    if(db){const ref=db.collection(col).doc(id);await(value?ref.set(value):ref.delete())}
+    else localStorage.setItem('familyboard',JSON.stringify(data));
+  }catch(e){
+    if(old)data[col][id]=old;else delete data[col][id];
+    render();say('That change wasn’t saved. Check that Safari isn’t blocking storage.');
+  }
+}
+function row(col,id,item,sub,check){
+  const li=el('li',{className:(item.done?'done ':'')+(col==='tasks'&&!item.done&&item.date&&item.date<key(new Date())?'late':'')});
+  if(check)li.append(el('input',{type:'checkbox',checked:!!item.done,ariaLabel:'Done: '+item.title,onchange:()=>write(col,id,{...item,done:!item.done})}));
+  const text=el('span',{},item.title,el('small',{textContent:sub}));
+  if(col!=='groceries'){text.className='who';text.style.borderColor=colour(item.who)}
+  const x=el('button',{className:'x',textContent:'✕',ariaLabel:'Delete '+item.title});
+  twoTap(x,'Delete?',()=>write(col,id,null));li.append(text,x);
+  return li;
+}
+function fill(id,rows,empty){$(id).replaceChildren(...(rows.length?rows:[el('li',{},el('small',{textContent:empty}))]))}
+function render(){
+  $('today').textContent=new Date().toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric'});
+  $('month').textContent=view.toLocaleDateString(undefined,{month:'long',year:'numeric'});
+  const y=view.getFullYear(),m=view.getMonth(),events=Object.entries(data.events);
+  const cells=['Su','Mo','Tu','We','Th','Fr','Sa'].map(d=>el('small',{textContent:d}));
+  for(let i=0;i<view.getDay();i++)cells.push(el('span'));
+  for(let d=1;d<=new Date(y,m+1,0).getDate();d++){
+    const k=key(new Date(y,m,d));
+    const dots=el('div',{className:'dots'},...events.filter(([,e])=>e.date===k).slice(0,4).map(([,e])=>{const i=el('i');i.style.background=e.who?colour(e.who):'var(--mute)';return i}));
+    cells.push(el('button',{className:(k===selected?'sel ':'')+(k===key(new Date())?'today':''),ariaLabel:nice(k),onclick:()=>{selected=k;render()}},String(d),dots));
+  }
+  $('grid').replaceChildren(...cells);
+  $('dayTitle').textContent=nice(selected);
+  fill('events',events.filter(([,e])=>e.date===selected).sort((a,b)=>(a[1].time||'').localeCompare(b[1].time||'')).map(([id,e])=>row('events',id,e,[e.time||'All day',e.who].filter(Boolean).join(', '))),'Nothing planned. Add an event below.');
+  fill('tasks',Object.entries(data.tasks).sort((a,b)=>a[1].done-b[1].done||(a[1].date||'9').localeCompare(b[1].date||'9')).map(([id,t])=>row('tasks',id,t,[t.who,t.date&&'due '+nice(t.date)].filter(Boolean).join(', '),true)),'No tasks yet.');
+  fill('groceries',Object.entries(data.groceries).sort((a,b)=>a[1].done-b[1].done).map(([id,g])=>row('groceries',id,g,g.qty||'',true)),'The list is empty.');
+  const names=new Set([...events,...Object.entries(data.tasks)].map(([,x])=>x.who).filter(Boolean));
+  $('people').replaceChildren(...[...names].map(n=>el('option',{value:n})));
+}
+document.querySelectorAll('.add').forEach(box=>{
+  const col=box.dataset.col,go=box.querySelector('.go');
+  const add=()=>{
+    if(go.disabled)return;
+    const v={done:false};
+    box.querySelectorAll('input').forEach(i=>v[i.name]=i.value.trim());
+    if(!v.title)return box.querySelector('[name=title]').focus();
+    if(col==='events')v.date=selected;
+    box.querySelectorAll('input').forEach(i=>i.value='');
+    write(col,Date.now().toString(36)+Math.random().toString(36).slice(2,6),v);
+  };
+  go.onclick=add;
+  box.onkeydown=e=>{if(e.key==='Enter'&&e.target.tagName==='INPUT')add()};
+});
+twoTap($('clear'),'Tap again to clear',()=>Object.entries(data.groceries).filter(([,g])=>g.done).forEach(([id])=>write('groceries',id,null)));
+$('prev').onclick=()=>{view.setMonth(view.getMonth()-1);render()};
+$('next').onclick=()=>{view.setMonth(view.getMonth()+1);render()};
+render();
+(async()=>{
+  try{db=window.claude?await claude.use('db'):null}catch(e){}
+  if(db){
+    const waiting=new Set(Object.keys(data));
+    const timer=setTimeout(()=>say('Can’t reach the shared lists yet. What you see may be out of date.'),10000);
+    Object.keys(data).forEach(col=>db.collection(col).onSnapshot(s=>{
+      data[col]=Object.fromEntries(s.docs.map(d=>[d.id,{...d.data()}]));
+      waiting.delete(col);
+      if(!waiting.size){clearTimeout(timer);say('Shared board. Changes appear for everyone with access.')}
+      render();
+    },()=>{clearTimeout(timer);say('Couldn’t load the shared lists. Reload to try again.')}));
+  }else{
+    try{Object.assign(data,JSON.parse(localStorage.getItem('familyboard'))||{})}catch(e){}
+    say('Saved on this device only.');render();
+  }
+  document.querySelectorAll('.go').forEach(b=>b.disabled=false);
+})();
+function twoTap(b,label,act){
+  const old=b.textContent;let t;
+  const reset=()=>{clearTimeout(t);b.classList.remove('armed');b.textContent=old};
+  b.onclick=()=>{
+    if(b.classList.contains('armed')){reset();act();return}
+    b.classList.add('armed');b.textContent=label;t=setTimeout(reset,3000);
+  };
+}
+let day=key(new Date());
+function roll(){const d=new Date(),now=key(d);if(now===day)return;day=selected=now;view=new Date(d.getFullYear(),d.getMonth(),1);render()}
+setInterval(roll,60000);document.addEventListener('visibilitychange',roll);
+</script>
+</body>
+</html>
