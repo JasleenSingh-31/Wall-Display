@@ -56,6 +56,11 @@ li input{width:32px;height:32px;min-height:0;flex:none}
 #login{max-width:380px}
 #login input,#login button{display:block;width:100%;margin-top:8px}
 #join{background:var(--accent);color:var(--on)}
+#weather{grid-column:1/-1}
+.wrow,.days{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px}
+.days{gap:24px}
+.now{font-size:1.6rem}
+#weather a{color:var(--mute);display:block}
 </style>
 </head>
 <body>
@@ -63,6 +68,10 @@ li input{width:32px;height:32px;min-height:0;flex:none}
 <p id="status" role="status">Connecting…</p>
 <section id="login" hidden><h2>Family code</h2><input id="code" placeholder="Paste your family code" aria-label="Family code" autocapitalize="off" autocorrect="off"><button id="join">Open board</button><button id="make">Make a new code</button></section>
 <main id="board" hidden>
+<section id="weather"><h2>Weather</h2><div id="wx"></div>
+<div id="wxAsk" hidden><p>Which city should the forecast be for?</p><div class="wrow"><input id="city" placeholder="City, e.g. Calgary" aria-label="City"><button id="find">Find</button><button id="here">Use my location</button></div><div id="matches" class="wrow"></div></div>
+<button id="change" hidden>Change location</button>
+<a href="https://open-meteo.com/" target="_blank" rel="noopener"><small>Weather data by Open-Meteo.com (CC BY 4.0)</small></a></section>
 <section>
  <div class="nav"><button id="prev" aria-label="Previous month">‹</button><h2 id="month"></h2><button id="next" aria-label="Next month">›</button></div>
  <div class="grid" id="grid"></div>
@@ -166,6 +175,49 @@ function twoTap(b,label,act){
 let day=key(new Date());
 function roll(){const d=new Date(),now=key(d);if(now===day)return;day=selected=now;view=new Date(d.getFullYear(),d.getMonth(),1);render()}
 setInterval(roll,60000);document.addEventListener('visibilitychange',roll);
+</script>
+<script>
+(()=>{
+let place=null;try{place=JSON.parse(localStorage.getItem('familyboard-place'))}catch(e){}
+const r=Math.round;
+const sky=c=>c===0?['☀️','Clear']:c<3?['⛅','Partly cloudy']:c===3?['☁️','Cloudy']:c<50?['🌫️','Fog']:c<60?['🌦️','Drizzle']:c<70?['🌧️','Rain']:c<80?['🌨️','Snow']:c<83?['🌦️','Showers']:c<87?['🌨️','Snow showers']:['⛈️','Thunderstorm'];
+const note=(id,text)=>$(id).replaceChildren(el('p',{textContent:text}));
+const askPlace=()=>{$('wxAsk').hidden=false;$('change').hidden=true};
+function setPlace(p){
+  place=p;try{localStorage.setItem('familyboard-place',JSON.stringify(p))}catch(e){}
+  $('matches').replaceChildren();$('wxAsk').hidden=true;note('wx','Loading…');load();
+}
+async function load(){
+  const p=place;if(!p)return askPlace();
+  $('change').hidden=!$('wxAsk').hidden;
+  try{
+    const res=await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${p.lat}&longitude=${p.lon}&current=temperature_2m,apparent_temperature,weather_code&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=auto&forecast_days=4`);
+    if(!res.ok)throw 0;
+    const {current:c,daily:d}=await res.json();
+    if(p!==place)return;
+    const days=d.time.map((t,i)=>el('div',{},el('strong',{textContent:i?new Date(t+'T12:00').toLocaleDateString(undefined,{weekday:'short'}):'Today'}),el('div',{textContent:`${sky(d.weather_code[i])[0]} ${r(d.temperature_2m_max[i])}° / ${r(d.temperature_2m_min[i])}°`}),el('small',{textContent:d.precipitation_probability_max[i]==null?'':d.precipitation_probability_max[i]+'% precip.'})));
+    $('wx').replaceChildren(el('div',{textContent:p.name}),el('div',{className:'now',textContent:`${sky(c.weather_code)[0]} ${r(c.temperature_2m)}°C, ${sky(c.weather_code)[1]}, feels like ${r(c.apparent_temperature)}°`}),el('div',{className:'days'},...days));
+  }catch(e){note('wx','Couldn’t update the weather for '+p.name+'. It will try again.')}
+}
+async function find(){
+  const q=$('city').value.split(',')[0].trim();if(!q)return;
+  try{
+    const res=await fetch('https://geocoding-api.open-meteo.com/v1/search?count=5&name='+encodeURIComponent(q));
+    if(!res.ok)throw 0;
+    const list=(await res.json()).results||[];
+    if(!list.length)return note('matches','No match. Try just the city name.');
+    $('matches').replaceChildren(...list.map(x=>{const name=[x.name,x.admin1,x.country].filter(Boolean).join(', ');return el('button',{textContent:name,onclick:()=>setPlace({name,lat:x.latitude,lon:x.longitude})})}));
+  }catch(e){note('matches','Search failed. Check the internet.')}
+}
+$('find').onclick=find;
+$('city').onkeydown=e=>{if(e.key==='Enter')find()};
+$('change').onclick=askPlace;
+$('here').onclick=()=>navigator.geolocation.getCurrentPosition(
+  g=>setPlace({name:'This device’s location',lat:+g.coords.latitude.toFixed(2),lon:+g.coords.longitude.toFixed(2)}),
+  ()=>note('matches','Location wasn’t available. Type your city instead.'));
+load();setInterval(load,1800000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)load()});
+})();
 </script>
 <script type="module">
 const firebaseConfig = {
