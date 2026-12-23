@@ -105,7 +105,7 @@ async function write(col,id,value){
 }
 function row(col,id,item,sub,check){
   const li=el('li',{className:(item.done?'done ':'')+(col==='tasks'&&!item.done&&item.date&&item.date<key(new Date())?'late':'')});
-  if(check)li.append(el('input',{type:'checkbox',checked:!!item.done,ariaLabel:'Done: '+item.title,onchange:()=>write(col,id,{...item,done:!item.done})}));
+  if(check)li.append(el('input',{type:'checkbox',checked:!!item.done,ariaLabel:'Done: '+item.title,onchange:()=>write(col,id,{...item,done:!item.done,doneAt:Date.now()})}));
   const text=el('span',{},item.title,el('small',{textContent:sub}));
   if(col!=='groceries'){text.className='who';text.style.borderColor=colour(item.who)}
   const x=el('button',{className:'x',textContent:'✕',ariaLabel:'Delete '+item.title});
@@ -113,6 +113,7 @@ function row(col,id,item,sub,check){
   return li;
 }
 function fill(id,rows,empty){$(id).replaceChildren(...(rows.length?rows:[el('li',{},el('small',{textContent:empty}))]))}
+const left=t=>(t.doneAt||0)+5000-Date.now();let hideTimer;
 function render(){
   $('today').textContent=new Date().toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric'});
   $('month').textContent=view.toLocaleDateString(undefined,{month:'long',year:'numeric'});
@@ -127,7 +128,10 @@ function render(){
   $('grid').replaceChildren(...cells);
   $('dayTitle').textContent=nice(selected);
   fill('events',events.filter(([,e])=>e.date===selected).sort((a,b)=>(a[1].time||'').localeCompare(b[1].time||'')).map(([id,e])=>row('events',id,e,[e.time||'All day',e.who].filter(Boolean).join(', '))),'Nothing planned. Add an event below.');
-  fill('tasks',Object.entries(data.tasks).sort((a,b)=>a[1].done-b[1].done||(a[1].date||'9').localeCompare(b[1].date||'9')).map(([id,t])=>row('tasks',id,t,[t.who,t.date&&'due '+nice(t.date)].filter(Boolean).join(', '),true)),'No tasks yet.');
+  fill('tasks',Object.entries(data.tasks).filter(([,t])=>!t.done||left(t)>0).sort((a,b)=>a[1].done-b[1].done||(a[1].date||'9').localeCompare(b[1].date||'9')).map(([id,t])=>row('tasks',id,t,t.done?'Done. Untick to undo.':[t.who,t.date&&'due '+nice(t.date)].filter(Boolean).join(', '),true)),'Nothing left to do.');
+  clearTimeout(hideTimer);
+  const waits=Object.values(data.tasks).filter(t=>t.done&&left(t)>0).map(left);
+  if(waits.length)hideTimer=setTimeout(render,Math.min(...waits)+50);
   fill('groceries',Object.entries(data.groceries).sort((a,b)=>a[1].done-b[1].done).map(([id,g])=>row('groceries',id,g,g.qty||'',true)),'The list is empty.');
   const names=new Set([...events,...Object.entries(data.tasks)].map(([,x])=>x.who).filter(Boolean));
   $('people').replaceChildren(...[...names].map(n=>el('option',{value:n})));
