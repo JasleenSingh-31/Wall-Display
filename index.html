@@ -61,17 +61,17 @@ li input{width:32px;height:32px;min-height:0;flex:none}
 .days{gap:24px}
 .now{font-size:1.6rem}
 #weather a{color:var(--mute);display:block}
+h1{margin-bottom:14px}
+#status:empty{display:none}
+#change{border:0;padding-left:0;color:var(--mute)}
 </style>
 </head>
 <body>
 <h1 id="today"></h1>
-<p id="status" role="status">Connecting…</p>
+<p id="status" role="status">Loading…</p>
 <section id="login" hidden><h2>Family code</h2><input id="code" placeholder="Paste your family code" aria-label="Family code" autocapitalize="off" autocorrect="off"><button id="join">Open board</button><button id="make">Make a new code</button></section>
 <main id="board" hidden>
-<section id="weather"><h2>Weather</h2><div id="wx"></div>
-<div id="wxAsk" hidden><p>Which city should the forecast be for?</p><div class="wrow"><input id="city" placeholder="City, e.g. Calgary" aria-label="City"><button id="find">Find</button><button id="here">Use my location</button></div><div id="matches" class="wrow"></div></div>
-<button id="change" hidden>Change location</button>
-<a href="https://open-meteo.com/" target="_blank" rel="noopener"><small>Weather data by Open-Meteo.com (CC BY 4.0)</small></a></section>
+
 <section>
  <div class="nav"><button id="prev" aria-label="Previous month">‹</button><h2 id="month"></h2><button id="next" aria-label="Next month">›</button></div>
  <div class="grid" id="grid"></div>
@@ -89,6 +89,10 @@ li input{width:32px;height:32px;min-height:0;flex:none}
  <ul id="groceries"></ul>
  <div class="add" data-col="groceries"><input name="title" placeholder="Item" aria-label="Item"><input name="qty" placeholder="Amount" aria-label="Amount"><button class="go" disabled>Add item</button><button id="clear">Clear bought</button></div>
 </section>
+<section id="weather"><h2>Weather</h2><div id="wx"></div>
+<div id="wxAsk" hidden><p>Which city should the forecast be for?</p><div class="wrow"><input id="city" placeholder="City, e.g. Calgary" aria-label="City"><button id="find">Find</button><button id="here">Use my location</button></div><div id="matches" class="wrow"></div></div>
+<button id="change" hidden>Change location</button>
+<a href="https://open-meteo.com/" target="_blank" rel="noopener"><small>Weather data by Open-Meteo.com (CC BY 4.0)</small></a></section>
 </main>
 <datalist id="people"></datalist>
 <script>
@@ -253,10 +257,10 @@ else{
   db={collection:c=>({doc:id=>({set:v=>setDoc(doc(list(c),id),v),delete:()=>deleteDoc(doc(list(c),id))})})};
   $('board').hidden=false;
   document.querySelectorAll('.go').forEach(el=>el.disabled=false);
-  say('Loading…');
+  say('');let offline;
   Object.keys(data).forEach(col=>onSnapshot(list(col),{includeMetadataChanges:true},snap=>{
     data[col]=Object.fromEntries(snap.docs.map(d=>[d.id,d.data()]));
-    say(snap.metadata.fromCache?'Offline or still connecting.':'Synced across family devices.');
+    if(snap.metadata.fromCache){offline||=setTimeout(()=>say('Offline. This board may be out of date.'),30000)}else{clearTimeout(offline);offline=null;say('')}
     render();
   },()=>askCode('Can’t open the board. Check that the code matches your Firestore rule.')));
   let old;
