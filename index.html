@@ -64,6 +64,13 @@ li input{width:32px;height:32px;min-height:0;flex:none}
 h1{margin-bottom:14px}
 #status:empty{display:none}
 #change{border:0;padding-left:0;color:var(--mute)}
+.side{display:grid;gap:16px;min-width:0}
+.tabs{display:flex;gap:8px;margin-bottom:8px}
+.tabs button{flex:1}
+.tabs .on{background:var(--accent);border-color:var(--accent);color:var(--on)}
+#track{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none}
+#track::-webkit-scrollbar{display:none}
+.slide{flex:0 0 100%;min-width:0;scroll-snap-align:start}
 </style>
 </head>
 <body>
@@ -79,20 +86,17 @@ h1{margin-bottom:14px}
  <ul id="events"></ul>
  <div class="add" data-col="events"><input class="wide" name="title" placeholder="Event" aria-label="Event"><input name="time" type="time" aria-label="Time"><input name="who" placeholder="Who" aria-label="Who" list="people"><button class="go" disabled>Add event</button></div>
 </section>
-<section>
- <h2>Tasks</h2>
+<div class="side"><section id="lists"><div class="tabs"><button id="t0">Tasks</button><button id="t1">Groceries</button></div><div id="track"><div class="slide">
  <ul id="tasks"></ul>
  <div class="add" data-col="tasks"><input class="wide" name="title" placeholder="Task" aria-label="Task"><input name="who" placeholder="Who" aria-label="Who" list="people"><input name="date" type="date" aria-label="Due date"><button class="go" disabled>Add task</button></div>
-</section>
-<section>
- <h2>Groceries</h2>
+</div><div class="slide">
  <ul id="groceries"></ul>
  <div class="add" data-col="groceries"><input name="title" placeholder="Item" aria-label="Item"><input name="qty" placeholder="Amount" aria-label="Amount"><button class="go" disabled>Add item</button><button id="clear">Clear bought</button></div>
-</section>
+</div></div></section>
 <section id="weather"><h2>Weather</h2><div id="wx"></div>
 <div id="wxAsk" hidden><p>Which city should the forecast be for?</p><div class="wrow"><input id="city" placeholder="City, e.g. Calgary" aria-label="City"><button id="find">Find</button><button id="here">Use my location</button></div><div id="matches" class="wrow"></div></div>
 <button id="change" hidden>Change location</button>
-<a href="https://open-meteo.com/" target="_blank" rel="noopener"><small>Weather data by Open-Meteo.com (CC BY 4.0)</small></a></section>
+<a href="https://open-meteo.com/" target="_blank" rel="noopener"><small>Weather data by Open-Meteo.com (CC BY 4.0)</small></a></section></div>
 </main>
 <datalist id="people"></datalist>
 <script>
@@ -146,6 +150,7 @@ function render(){
   const waits=Object.values(data.tasks).filter(t=>t.done&&left(t)>0).map(left);
   if(waits.length)hideTimer=setTimeout(render,Math.min(...waits)+50);
   fill('groceries',Object.entries(data.groceries).sort((a,b)=>a[1].done-b[1].done).map(([id,g])=>row('groceries',id,g,g.qty||'',true)),'The list is empty.');
+  [['t0','Tasks',data.tasks],['t1','Groceries',data.groceries]].forEach(([id,label,set])=>$(id).textContent=`${label} (${Object.values(set).filter(x=>!x.done).length})`);
   const names=new Set([...events,...Object.entries(data.tasks)].map(([,x])=>x.who).filter(Boolean));
   $('people').replaceChildren(...[...names].map(n=>el('option',{value:n})));
 }
@@ -221,6 +226,23 @@ $('here').onclick=()=>navigator.geolocation.getCurrentPosition(
   ()=>note('matches','Location wasn’t available. Type your city instead.'));
 load();setInterval(load,1800000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)load()});
+})();
+</script>
+<script>
+(()=>{
+const track=$('track'),tabs=[$('t0'),$('t1')];
+let i=0,last=Date.now();
+const mark=()=>{i=Math.round(track.scrollLeft/(track.clientWidth||1));tabs.forEach((t,n)=>{t.classList.toggle('on',n===i);t.setAttribute('aria-pressed',n===i)})};
+const show=n=>track.scrollTo({left:n*track.clientWidth,behavior:'smooth'});
+tabs.forEach((t,n)=>t.onclick=()=>show(n));
+track.addEventListener('scroll',mark,{passive:true});
+['pointerdown','keydown','input'].forEach(e=>document.addEventListener(e,()=>last=Date.now(),{passive:true}));
+// when nobody has touched it for 30s, take turns; wait if something is half typed
+setInterval(()=>{
+  const typed=[...track.querySelectorAll('.add input')].some(x=>x.value);
+  if(Date.now()-last>30000&&!typed){if(track.contains(document.activeElement))document.activeElement.blur();show(1-i)}
+},15000);
+mark();
 })();
 </script>
 <script type="module">
